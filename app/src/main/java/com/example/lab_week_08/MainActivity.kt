@@ -3,13 +3,15 @@ package com.example.lab_week_08
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.*
+import android.os.Build
+import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.work.*
 import com.example.lab_week_08.worker.FirstWorker
 import com.example.lab_week_08.worker.SecondWorker
+import com.example.lab_week_08.worker.ThirdWorker
 
 class MainActivity : AppCompatActivity() {
 
@@ -49,7 +51,9 @@ class MainActivity : AppCompatActivity() {
 
         workManager.getWorkInfoByIdLiveData(firstRequest.id)
             .observe(this) { info ->
-                if (info.state.isFinished) showResult("First process is done")
+                if (info.state.isFinished) {
+                    showResult("First process is done")
+                }
             }
 
         workManager.getWorkInfoByIdLiveData(secondRequest.id)
@@ -69,13 +73,44 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchNotificationService() {
-        NotificationService.trackingCompletion.observe(this) { Id ->
-            showResult("Process for Notification Channel ID $Id is done!")
+        NotificationService.trackingCompletion.observe(this) { channelId ->
+            showResult("Process for Notification Channel ID $channelId is done!")
+
+            val thirdRequest = OneTimeWorkRequest.Builder(ThirdWorker::class.java)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .setInputData(getIdInputData(ThirdWorker.INPUT_DATA_ID, "001"))
+                .build()
+
+            workManager.enqueue(thirdRequest)
+
+            workManager.getWorkInfoByIdLiveData(thirdRequest.id)
+                .observe(this) { info ->
+                    if (info.state.isFinished) {
+                        showResult("Third process is done")
+                        launchSecondNotificationService()
+                    }
+                }
         }
 
         val intent = Intent(this, NotificationService::class.java).apply {
             putExtra(NotificationService.EXTRA_ID, "001")
         }
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun launchSecondNotificationService() {
+        SecondNotificationService.trackingCompletion.observe(this) { id ->
+            showResult("Process for Second Notification Channel $id is done!")
+        }
+
+        val intent = Intent(this, SecondNotificationService::class.java).apply {
+            putExtra(SecondNotificationService.EXTRA_ID, "002")
+        }
+
         ContextCompat.startForegroundService(this, intent)
     }
 }
